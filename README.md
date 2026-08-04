@@ -24,7 +24,8 @@ animation comparing a polynomial with an exponential:
 The camera tracks the drawn tips of both curves, keeping them near the right
 edge and letting the earlier part scroll out of frame as the axes rescale. It
 pauses for a close-up on the second crossing, then zooms back out for the final
-reveal. Both crossings are ringed and captioned as they pass.
+reveal. Both crossings are ringed as they pass. Beyond the two equations the
+plot carries no wording, so the curves do the explaining.
 
 ```bash
 pip install -e ".[video]"
@@ -37,8 +38,7 @@ Options:
 | --- | --- | --- |
 | `--output` | `exponential_growth.mp4` | where to write the video |
 | `--fps` | `30` | frames per second |
-| `--title` | `Üstel büyüme er ya da geç kazanır` | headline above the plot |
-| `--no-title` | – | render the plot on its own, without a headline |
+| `--title` | none | optional headline above the plot |
 
 Rendering takes about a minute and a half and needs an `ffmpeg` binary; if the
 system has none, the script falls back to the one bundled with

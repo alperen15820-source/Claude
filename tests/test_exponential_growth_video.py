@@ -116,7 +116,7 @@ class TestCamera:
         ]
         assert visible[-1] < video.ZOOM_IN_START
 
-    def test_the_early_note_is_readable_for_a_couple_of_seconds(self, camera):
+    def test_the_early_mark_is_held_for_a_couple_of_seconds(self, camera):
         full = [
             step / video.FPS
             for step in range(int(video.DURATION * video.FPS) + 1)
@@ -128,7 +128,7 @@ class TestCamera:
         for step in range(int(video.DURATION * video.FPS) + 1):
             assert 0.0 <= camera.early_weight(step / video.FPS) <= 1.0
 
-    def test_the_early_note_is_only_shown_while_its_point_is_in_frame(self, camera):
+    def test_the_early_mark_is_only_shown_while_its_point_is_in_frame(self, camera):
         for step in range(int(video.DURATION * video.FPS) + 1):
             t = step / video.FPS
             if camera.early_weight(t) > 0:
@@ -161,7 +161,7 @@ class TestCamera:
         # The lead has to be a real part of the frame, not a hairline.
         assert (exp - quad) / height > 0.25
 
-    def test_the_early_lead_is_lost_while_the_note_is_still_up(self, camera):
+    def test_the_early_lead_is_lost_while_the_mark_is_still_up(self, camera):
         lost_at = camera.early_crossing
         while_up = [
             step / video.FPS
@@ -240,5 +240,5 @@ class TestRender:
 
     def test_main_reports_the_output_path(self, tmp_path, monkeypatch, capsys):
         monkeypatch.setattr(video, "render", lambda output, **kwargs: output)
-        assert video.main(["--output", str(tmp_path / "out.mp4"), "--no-title"]) == 0
+        assert video.main(["--output", str(tmp_path / "out.mp4")]) == 0
         assert "out.mp4" in capsys.readouterr().out

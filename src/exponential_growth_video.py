@@ -52,11 +52,11 @@ ZOOM_OUT_START, ZOOM_OUT_END = 20.5, 22.0
 ZOOM_HALF_WIDTH = 7.0  # x units on each side of the crossing
 ZOOM_HALF_HEIGHT = 0.18  # fraction of the crossing's y value
 
-# The note about the exponential's early lead appears once the curves have been
-# drawn past it and fades as the camera leaves it behind, measured as a fraction
-# of the frame width from the left edge.
-EARLY_NOTE_IN = 1.25  # multiple of the crossing's x the curves must reach
-EARLY_NOTE_EDGE_OUT, EARLY_NOTE_EDGE_IN = 0.04, 0.16
+# The ring on the early crossing appears once the curves have been drawn past it
+# and fades as the camera leaves it behind, measured as a fraction of the frame
+# width from the left edge.
+EARLY_MARK_IN = 1.25  # multiple of the crossing's x the curves must reach
+EARLY_MARK_EDGE_OUT, EARLY_MARK_EDGE_IN = 0.04, 0.16
 
 # The camera keeps the drawn tips near the right edge and lets the earlier part
 # of the curves scroll out of frame.
@@ -75,7 +75,10 @@ MUTED = "#8b8ba7"
 QUAD_COLOR = "#22d3ee"
 EXP_COLOR = "#f472b6"
 
-DEFAULT_TITLE = "Üstel büyüme er ya da geç kazanır"
+# The plot carries no wording of its own beyond the two equations; a headline is
+# opt-in through --title.
+PLOT_BOX = (0.14, 0.12, 0.74, 0.78)
+PLOT_BOX_WITH_TITLE = (0.14, 0.16, 0.74, 0.62)
 
 
 # --- Pure maths ------------------------------------------------------------
@@ -229,18 +232,18 @@ class Camera:
         return fade_in - fade_out
 
     def early_weight(self, t: float) -> float:
-        """How strongly the exponential's early lead is called out at ``t``.
+        """How strongly the early crossing is marked at time ``t``.
 
-        The note appears once the curves have been drawn past the point it
-        marks and fades again as that point drifts off the left edge, so it is
-        never left pointing at something outside the frame.
+        The mark appears once the curves have been drawn past the point it sits
+        on and fades again as that point drifts off the left edge, so it is
+        never left floating outside the frame.
         """
         reached = smoothstep(
-            self.early_crossing, self.early_crossing * EARLY_NOTE_IN, self.x_max(t)
+            self.early_crossing, self.early_crossing * EARLY_MARK_IN, self.x_max(t)
         )
         view = self.wide_view(t)
         position = (self.early_crossing - view.x0) / (view.x1 - view.x0)
-        leaving = smoothstep(EARLY_NOTE_EDGE_OUT, EARLY_NOTE_EDGE_IN, position)
+        leaving = smoothstep(EARLY_MARK_EDGE_OUT, EARLY_MARK_EDGE_IN, position)
         return reached * leaving
 
     def wide_view(self, t: float) -> View:
@@ -323,7 +326,7 @@ def _locate_ffmpeg(matplotlib) -> None:
     matplotlib.rcParams["animation.ffmpeg_path"] = imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dpi: int = 100) -> str:
+def render(output: str, *, title: str | None = None, fps: int = FPS, dpi: int = 100) -> str:
     """Render the animation to ``output`` (an .mp4 path) and return that path."""
     import matplotlib
 
@@ -340,7 +343,7 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
     camera = Camera(crossing, early_crossing)
 
     fig = plt.figure(figsize=(WIDTH / dpi, HEIGHT / dpi), dpi=dpi, facecolor=BACKGROUND)
-    ax = fig.add_axes((0.14, 0.16, 0.74, 0.62))
+    ax = fig.add_axes(PLOT_BOX_WITH_TITLE if title else PLOT_BOX)
     ax.set_facecolor(BACKGROUND)
 
     ax.grid(True, color=GRID, linewidth=1.2)
@@ -356,16 +359,7 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
     ax.xaxis.set_major_formatter(FuncFormatter(compact))
 
     if title:
-        fig.text(0.5, 0.905, title, color=FOREGROUND, fontsize=34, ha="center", va="center")
-        fig.text(
-            0.5,
-            0.862,
-            "y = x²  ile  y = 1,1ˣ  yarışıyor",
-            color=MUTED,
-            fontsize=23,
-            ha="center",
-            va="center",
-        )
+        fig.text(0.5, 0.89, title, color=FOREGROUND, fontsize=34, ha="center", va="center")
 
     # Both curves regularly pass behind a label; a background patch keeps the
     # text readable without having to dodge every line.
@@ -397,9 +391,9 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
     quad_label = label("$y = x^{2}$", QUAD_COLOR)
     exp_label = label("$y = 1.1^{\\,x}$", EXP_COLOR)
 
-    def crossing_mark(x, text, offset, va):
-        """A ring around a crossing point plus a caption next to it."""
-        ring = ax.plot(
+    def crossing_mark(x):
+        """A ring drawn around a point where the two curves meet."""
+        return ax.plot(
             [x],
             [quadratic(x)],
             marker="o",
@@ -409,26 +403,9 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
             markeredgewidth=3,
             linestyle="none",
         )[0]
-        note = ax.annotate(
-            text,
-            xy=(x, quadratic(x)),
-            xytext=offset,
-            textcoords="offset points",
-            color=FOREGROUND,
-            fontsize=28,
-            ha="right",
-            va=va,
-            bbox=backdrop,
-            annotation_clip=False,
-        )
-        return ring, note
 
-    crossing_ring, crossing_note = crossing_mark(
-        crossing, f"kesişim  x ≈ {crossing:.1f}", (-26, -20), "top"
-    )
-    early_ring, early_note = crossing_mark(
-        early_crossing, f"1,1ˣ önde  ·  x ≈ {early_crossing:.2f}", (-26, 26), "bottom"
-    )
+    crossing_ring = crossing_mark(crossing)
+    early_ring = crossing_mark(early_crossing)
 
     samples = 1500
 
@@ -442,7 +419,7 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
         # it does around the crossing — then this one drops below instead.
         gap = (other_y - point[1]) / height
         above = not 0 < gap < 0.14
-        if fy > 0.88:
+        if fy > 0.93:
             above = False
         elif fy < 0.06:
             above = True
@@ -489,15 +466,8 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
             lbl.set_alpha(1.0)
             place_label(lbl, point, view, other(point[0]))
 
-        for ring, note, weight in (
-            (crossing_ring, crossing_note, camera.zoom_weight(t)),
-            (early_ring, early_note, camera.early_weight(t)),
-        ):
-            ring.set_alpha(weight)
-            note.set_alpha(weight)
-            # The backing patch fades separately, otherwise a hidden note still
-            # punches a hole in the grid behind it.
-            note.get_bbox_patch().set_alpha(weight * backdrop["alpha"])
+        crossing_ring.set_alpha(camera.zoom_weight(t))
+        early_ring.set_alpha(camera.early_weight(t))
 
     writer = FFMpegWriter(
         fps=fps,
@@ -519,9 +489,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", default="exponential_growth.mp4", help="output .mp4 path")
     parser.add_argument("--fps", type=int, default=FPS, help="frames per second")
-    parser.add_argument("--title", default=DEFAULT_TITLE, help="headline shown above the plot")
     parser.add_argument(
-        "--no-title", action="store_const", const=None, dest="title", help="render without a headline"
+        "--title", default=None, help="optional headline above the plot (off by default)"
     )
     args = parser.parse_args(argv)
 
