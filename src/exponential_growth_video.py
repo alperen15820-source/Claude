@@ -1,9 +1,11 @@
 """Render a vertical (Reel-format) animation of x**2 versus 1.1**x.
 
-The animation shows a quadratic curve that dominates early on, gets caught by a
-slow-looking exponential around x ~= 96, and is then left far behind. The camera
-pans and rescales as x advances, pauses to zoom in on the crossing point, and
-then zooms back out for the final reveal.
+The animation opens close enough to the origin to see the exponential leading,
+loses that lead to the quadratic almost immediately, and then follows the two
+curves until the exponential catches up again around x ~= 96 and leaves the
+quadratic far behind. The camera tracks the leading tips of both curves rather
+than the whole plot, pauses to zoom in on the crossing point, and then zooms
+back out for the final reveal.
 
 Run it with::
 
@@ -28,17 +30,40 @@ DURATION = 30.0  # seconds
 FPS = 30
 WIDTH, HEIGHT = 1080, 1920  # Instagram Reel / TikTok / Shorts
 
-# Camera keyframes: (time in seconds, right edge of the x axis).
-X_KEYFRAMES = ((0.0, 2.5), (10.0, 40.0), (16.0, 80.0), (19.0, 100.0), (30.0, 128.0))
+# Camera keyframes: (time in seconds, how far the curves have been drawn).
+# The opening beats are slow and close in, so the head start of 1.1**x is
+# readable before the quadratic takes over at x ~= 1.06.
+X_KEYFRAMES = (
+    (0.0, 0.35),
+    (1.6, 1.15),
+    (3.2, 2.0),
+    (4.8, 2.6),
+    (6.5, 7.0),
+    (9.0, 20.0),
+    (12.5, 44.0),
+    (16.5, 78.0),
+    (19.5, 100.0),
+    (30.0, 128.0),
+)
 
 # Zoom-in on the crossing point: fade in, hold, fade out.
-ZOOM_IN_START, ZOOM_IN_END = 17.5, 19.0
-ZOOM_OUT_START, ZOOM_OUT_END = 20.0, 21.5
+ZOOM_IN_START, ZOOM_IN_END = 18.0, 19.5
+ZOOM_OUT_START, ZOOM_OUT_END = 20.5, 22.0
 ZOOM_HALF_WIDTH = 7.0  # x units on each side of the crossing
 ZOOM_HALF_HEIGHT = 0.18  # fraction of the crossing's y value
 
-HEADROOM = 1.12  # how much empty space to leave above the tallest curve
-FLOOR = -0.035  # bottom of the y axis, as a fraction of the top
+# The note about the exponential's early lead appears once the curves have been
+# drawn past it and fades as the camera leaves it behind, measured as a fraction
+# of the frame width from the left edge.
+EARLY_NOTE_IN = 1.25  # multiple of the crossing's x the curves must reach
+EARLY_NOTE_EDGE_OUT, EARLY_NOTE_EDGE_IN = 0.04, 0.16
+
+# The camera keeps the drawn tips near the right edge and lets the earlier part
+# of the curves scroll out of frame.
+TIP_MARGIN = 0.02  # spare x room ahead of the tips, as a fraction of x1
+TRAIL_FRACTION = 0.70  # how much of the travelled x axis stays visible
+MIN_WINDOW = 2.0  # narrowest x window once the origin has scrolled away
+PADDING = 0.12  # empty space above and below the visible curves
 
 # --- Colours ---------------------------------------------------------------
 
@@ -71,7 +96,8 @@ def find_crossing(low: float = 10.0, high: float = 400.0, tolerance: float = 1e-
 
     Bisection on ``exponential(x) - quadratic(x)``, which is negative at ``low``
     and positive at ``high``. There is an earlier crossing near x = 1, so the
-    search deliberately starts past it.
+    search deliberately starts past it; use :func:`find_early_crossing` for that
+    one.
     """
     if exponential(low) >= quadratic(low):
         raise ValueError("the exponential already leads at x=%r" % low)
@@ -81,6 +107,26 @@ def find_crossing(low: float = 10.0, high: float = 400.0, tolerance: float = 1e-
     while high - low > tolerance:
         middle = (low + high) / 2
         if exponential(middle) < quadratic(middle):
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def find_early_crossing(low: float = 0.0, high: float = 10.0, tolerance: float = 1e-9) -> float:
+    """Return the x where x**POWER first overtakes BASE**x.
+
+    The exponential starts above the quadratic simply because ``BASE**0`` is 1
+    while ``0**POWER`` is 0. This locates the point where that early lead ends.
+    """
+    if quadratic(low) >= exponential(low):
+        raise ValueError("the quadratic already leads at x=%r" % low)
+    if quadratic(high) <= exponential(high):
+        raise ValueError("the quadratic has not caught up by x=%r" % high)
+
+    while high - low > tolerance:
+        middle = (low + high) / 2
+        if quadratic(middle) < exponential(middle):
             low = middle
         else:
             high = middle
@@ -171,8 +217,9 @@ class View:
 class Camera:
     """Turns a timestamp into the x range, y range and curve length to draw."""
 
-    def __init__(self, crossing: float):
+    def __init__(self, crossing: float, early_crossing: float):
         self.crossing = crossing
+        self.early_crossing = early_crossing
         self.x_max = MonotoneSpline(X_KEYFRAMES)
 
     def zoom_weight(self, t: float) -> float:
@@ -181,11 +228,37 @@ class Camera:
         fade_out = smoothstep(ZOOM_OUT_START, ZOOM_OUT_END, t)
         return fade_in - fade_out
 
+    def early_weight(self, t: float) -> float:
+        """How strongly the exponential's early lead is called out at ``t``.
+
+        The note appears once the curves have been drawn past the point it
+        marks and fades again as that point drifts off the left edge, so it is
+        never left pointing at something outside the frame.
+        """
+        reached = smoothstep(
+            self.early_crossing, self.early_crossing * EARLY_NOTE_IN, self.x_max(t)
+        )
+        view = self.wide_view(t)
+        position = (self.early_crossing - view.x0) / (view.x1 - view.x0)
+        leaving = smoothstep(EARLY_NOTE_EDGE_OUT, EARLY_NOTE_EDGE_IN, position)
+        return reached * leaving
+
     def wide_view(self, t: float) -> View:
-        """The framing that simply follows the leading curve."""
-        x1 = self.x_max(t)
-        top = HEADROOM * max(quadratic(x1), exponential(x1))
-        return View(0.0, x1, FLOOR * top, top)
+        """The framing that tracks the drawn tips of both curves.
+
+        The window hugs the tips and trails only part of the way back, so the
+        origin scrolls out of frame instead of squashing the action into a
+        corner. Early on the trail is longer than the curves themselves, which
+        keeps the origin — and the exponential's head start — in shot.
+        """
+        drawn = self.x_max(t)
+        x1 = drawn * (1 + TIP_MARGIN) + 0.05
+        x0 = max(0.0, x1 - max(MIN_WINDOW, TRAIL_FRACTION * x1))
+
+        top = max(quadratic(x1), exponential(x1))
+        bottom = min(quadratic(x0), exponential(x0))
+        pad = PADDING * (top - bottom)
+        return View(x0, x1, bottom - pad, top + pad)
 
     def zoom_view(self) -> View:
         """The fixed close-up on the crossing point."""
@@ -263,7 +336,8 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
     from matplotlib.ticker import FuncFormatter, MaxNLocator
 
     crossing = find_crossing()
-    camera = Camera(crossing)
+    early_crossing = find_early_crossing()
+    camera = Camera(crossing, early_crossing)
 
     fig = plt.figure(figsize=(WIDTH / dpi, HEIGHT / dpi), dpi=dpi, facecolor=BACKGROUND)
     ax = fig.add_axes((0.14, 0.16, 0.74, 0.62))
@@ -293,6 +367,10 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
             va="center",
         )
 
+    # Both curves regularly pass behind a label; a background patch keeps the
+    # text readable without having to dodge every line.
+    backdrop = dict(facecolor=BACKGROUND, edgecolor="none", alpha=0.78, pad=4)
+
     def curve_pair(color):
         """A wide, faint line under a bright thin one, for a soft glow."""
         glow = ax.plot([], [], color=color, linewidth=13, alpha=0.16, solid_capstyle="round")[0]
@@ -312,42 +390,64 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
             color=color,
             fontsize=36,
             fontweight="bold",
+            bbox=backdrop,
             annotation_clip=False,
         )
 
     quad_label = label("$y = x^{2}$", QUAD_COLOR)
     exp_label = label("$y = 1.1^{\\,x}$", EXP_COLOR)
 
-    marker = ax.plot(
-        [crossing],
-        [quadratic(crossing)],
-        marker="o",
-        markersize=18,
-        markerfacecolor="none",
-        markeredgecolor=FOREGROUND,
-        markeredgewidth=3,
-        linestyle="none",
-    )[0]
-    crossing_note = ax.annotate(
-        f"kesişim  x ≈ {crossing:.1f}",
-        xy=(crossing, quadratic(crossing)),
-        xytext=(-26, -20),
-        textcoords="offset points",
-        color=FOREGROUND,
-        fontsize=28,
-        ha="right",
-        va="top",
-        annotation_clip=False,
+    def crossing_mark(x, text, offset, va):
+        """A ring around a crossing point plus a caption next to it."""
+        ring = ax.plot(
+            [x],
+            [quadratic(x)],
+            marker="o",
+            markersize=18,
+            markerfacecolor="none",
+            markeredgecolor=FOREGROUND,
+            markeredgewidth=3,
+            linestyle="none",
+        )[0]
+        note = ax.annotate(
+            text,
+            xy=(x, quadratic(x)),
+            xytext=offset,
+            textcoords="offset points",
+            color=FOREGROUND,
+            fontsize=28,
+            ha="right",
+            va=va,
+            bbox=backdrop,
+            annotation_clip=False,
+        )
+        return ring, note
+
+    crossing_ring, crossing_note = crossing_mark(
+        crossing, f"kesişim  x ≈ {crossing:.1f}", (-26, -20), "top"
+    )
+    early_ring, early_note = crossing_mark(
+        early_crossing, f"1,1ˣ önde  ·  x ≈ {early_crossing:.2f}", (-26, 26), "bottom"
     )
 
     samples = 1500
 
-    def place_label(lbl, point, view):
-        """Flip the label around its anchor so it never leaves the frame."""
+    def place_label(lbl, point, view, other_y):
+        """Put the label on the free side of its anchor so nothing collides."""
+        height = view.y1 - view.y0
         fx = (point[0] - view.x0) / (view.x1 - view.x0)
-        fy = (point[1] - view.y0) / (view.y1 - view.y0)
-        dx, ha = (-20, "right") if fx > 0.55 else (20, "left")
-        dy, va = (-18, "top") if fy > 0.84 else (14, "bottom")
+        fy = (point[1] - view.y0) / height
+        # Labels sit above their tip, which keeps them clear of their own curve.
+        # The exception is when the other curve's tip is crowding that space, as
+        # it does around the crossing — then this one drops below instead.
+        gap = (other_y - point[1]) / height
+        above = not 0 < gap < 0.14
+        if fy > 0.88:
+            above = False
+        elif fy < 0.06:
+            above = True
+        dx, ha = (-26, "right") if fx > 0.55 else (26, "left")
+        dy, va = (22, "bottom") if above else (-22, "top")
         lbl.set_ha(ha)
         lbl.set_va(va)
         lbl.set_position((dx, dy))
@@ -374,7 +474,11 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
         ax.set_xlim(view.x0, view.x1)
         ax.set_ylim(view.y0, view.y1)
 
-        for head, lbl, ys in ((quad_head, quad_label, quad_ys), (exp_head, exp_label, exp_ys)):
+        curves = (
+            (quad_head, quad_label, quad_ys, exponential),
+            (exp_head, exp_label, exp_ys, quadratic),
+        )
+        for head, lbl, ys, other in curves:
             point = anchor(xs, ys, view)
             if point is None:
                 head.set_data([], [])
@@ -383,11 +487,17 @@ def render(output: str, *, title: str | None = DEFAULT_TITLE, fps: int = FPS, dp
             head.set_data([point[0]], [point[1]])
             lbl.xy = point
             lbl.set_alpha(1.0)
-            place_label(lbl, point, view)
+            place_label(lbl, point, view, other(point[0]))
 
-        highlight = camera.zoom_weight(t)
-        marker.set_alpha(highlight)
-        crossing_note.set_alpha(highlight)
+        for ring, note, weight in (
+            (crossing_ring, crossing_note, camera.zoom_weight(t)),
+            (early_ring, early_note, camera.early_weight(t)),
+        ):
+            ring.set_alpha(weight)
+            note.set_alpha(weight)
+            # The backing patch fades separately, otherwise a hidden note still
+            # punches a hole in the grid behind it.
+            note.get_bbox_patch().set_alpha(weight * backdrop["alpha"])
 
     writer = FFMpegWriter(
         fps=fps,

@@ -15,14 +15,16 @@ pytest
 `src/exponential_growth_video.py` renders a vertical (1080x1920, 30 s, 30 fps)
 animation comparing a polynomial with an exponential:
 
-- `y = x²` shoots ahead immediately and looks unbeatable,
-- `y = 1.1ˣ` crawls along the axis for a long time,
-- the two meet at **x ≈ 95.7**, and from there the exponential leaves the
+- `y = 1.1ˣ` starts ahead — it is 1 at the origin while `y = x²` is 0 — and the
+  video opens close enough in to show it,
+- `y = x²` takes the lead at **x ≈ 1.05** and looks unbeatable for a long time,
+- the two meet again at **x ≈ 95.7**, and from there the exponential leaves the
   polynomial behind — at x = 128 it is roughly twelve times higher.
 
-The camera follows the leading curve, rescaling the axes as the numbers grow,
-pauses for a close-up on the crossing point, then zooms back out for the final
-reveal.
+The camera tracks the drawn tips of both curves, keeping them near the right
+edge and letting the earlier part scroll out of frame as the axes rescale. It
+pauses for a close-up on the second crossing, then zooms back out for the final
+reveal. Both crossings are ringed and captioned as they pass.
 
 ```bash
 pip install -e ".[video]"
@@ -52,8 +54,10 @@ ffmpeg -i exponential_growth.mp4 -i soundtrack.m4a \
 ### Tuning the animation
 
 The constants at the top of the module control the whole thing: `BASE` and
-`POWER` pick the two curves, `X_KEYFRAMES` describes how far along the x axis
-the camera has travelled at each moment, and the `ZOOM_*` values set when the
-close-up starts, how long it holds, and how tight it is. `find_crossing()`
-locates the meeting point numerically, so changing `BASE` or `POWER` moves the
-close-up along with it.
+`POWER` pick the two curves, `X_KEYFRAMES` describes how far the curves have
+been drawn at each moment, `TRAIL_FRACTION` and `MIN_WINDOW` decide how much of
+the travelled axis stays in shot behind the tips, and the `ZOOM_*` values set
+when the close-up starts, how long it holds, and how tight it is.
+`find_crossing()` and `find_early_crossing()` locate the two meeting points
+numerically, so changing `BASE` or `POWER` moves the close-up and both captions
+along with them.

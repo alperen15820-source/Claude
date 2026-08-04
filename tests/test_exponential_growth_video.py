@@ -24,6 +24,22 @@ class TestFindCrossing:
             video.find_crossing(low=10.0, high=20.0)
 
 
+class TestFindEarlyCrossing:
+    def test_the_exponential_leads_before_it_and_trails_after(self):
+        early = video.find_early_crossing()
+        assert video.exponential(early - 0.05) > video.quadratic(early - 0.05)
+        assert video.exponential(early + 0.05) < video.quadratic(early + 0.05)
+
+    def test_lands_between_the_origin_and_the_late_crossing(self):
+        assert 0 < video.find_early_crossing() < video.find_crossing()
+
+    def test_rejects_a_bracket_that_does_not_contain_the_crossing(self):
+        with pytest.raises(ValueError):
+            video.find_early_crossing(low=2.0, high=10.0)
+        with pytest.raises(ValueError):
+            video.find_early_crossing(low=0.0, high=0.5)
+
+
 class TestSmoothstep:
     def test_clamps_outside_the_edges(self):
         assert video.smoothstep(2.0, 4.0, 1.0) == 0.0
@@ -72,7 +88,7 @@ class TestMonotoneSpline:
 class TestCamera:
     @pytest.fixture
     def camera(self):
-        return video.Camera(video.find_crossing())
+        return video.Camera(video.find_crossing(), video.find_early_crossing())
 
     def test_zoom_weight_rises_holds_and_falls(self, camera):
         assert camera.zoom_weight(0.0) == 0.0
@@ -84,11 +100,78 @@ class TestCamera:
         for step in range(int(video.DURATION * 30) + 1):
             assert 0.0 <= camera.zoom_weight(step / 30) <= 1.0
 
-    def test_wide_view_leaves_headroom_above_both_curves(self, camera):
-        view = camera.wide_view(12.0)
-        tallest = max(video.quadratic(view.x1), video.exponential(view.x1))
-        assert view.y1 > tallest
-        assert view.y0 < 0
+    def test_early_weight_waits_for_the_curves_to_reach_the_point(self, camera):
+        assert camera.early_weight(0.0) == pytest.approx(0.0)
+        assert camera.drawn_x(0.0) < camera.early_crossing
+
+    def test_early_weight_is_up_once_the_lead_has_been_lost(self, camera):
+        assert camera.early_weight(3.0) == pytest.approx(1.0)
+
+    def test_early_weight_fades_out_and_stays_out(self, camera):
+        assert camera.early_weight(video.DURATION) == pytest.approx(0.0)
+        visible = [
+            step / video.FPS
+            for step in range(int(video.DURATION * video.FPS) + 1)
+            if camera.early_weight(step / video.FPS) > 0
+        ]
+        assert visible[-1] < video.ZOOM_IN_START
+
+    def test_the_early_note_is_readable_for_a_couple_of_seconds(self, camera):
+        full = [
+            step / video.FPS
+            for step in range(int(video.DURATION * video.FPS) + 1)
+            if camera.early_weight(step / video.FPS) > 0.9
+        ]
+        assert full[-1] - full[0] > 1.5
+
+    def test_early_weight_stays_within_bounds(self, camera):
+        for step in range(int(video.DURATION * video.FPS) + 1):
+            assert 0.0 <= camera.early_weight(step / video.FPS) <= 1.0
+
+    def test_the_early_note_is_only_shown_while_its_point_is_in_frame(self, camera):
+        for step in range(int(video.DURATION * video.FPS) + 1):
+            t = step / video.FPS
+            if camera.early_weight(t) > 0:
+                view = camera.wide_view(t)
+                assert view.x0 <= camera.early_crossing <= view.x1
+
+    def test_wide_view_frames_both_tips_with_padding(self, camera):
+        for t in (0.0, 2.0, 6.0, 12.0, 24.0, video.DURATION):
+            view = camera.wide_view(t)
+            assert view.x0 >= 0
+            assert view.x0 < view.x1
+            for curve in (video.quadratic, video.exponential):
+                assert view.y0 < curve(view.x1) < view.y1
+
+    def test_wide_view_keeps_the_tips_near_the_right_edge(self, camera):
+        view = camera.wide_view(24.0)
+        drawn = camera.drawn_x(24.0)
+        assert view.x1 > drawn  # the tips are never clipped
+        assert (view.x1 - drawn) / (view.x1 - view.x0) < 0.1
+
+    def test_wide_view_lets_the_origin_scroll_away(self, camera):
+        assert camera.wide_view(1.0).x0 == 0.0
+        assert camera.wide_view(video.DURATION).x0 > 0.0
+
+    def test_the_exponential_leads_and_is_visible_in_the_opening_frame(self, camera):
+        view = camera.wide_view(0.0)
+        quad, exp = video.quadratic(view.x1), video.exponential(view.x1)
+        assert exp > quad
+        height = view.y1 - view.y0
+        # The lead has to be a real part of the frame, not a hairline.
+        assert (exp - quad) / height > 0.25
+
+    def test_the_early_lead_is_lost_while_the_note_is_still_up(self, camera):
+        lost_at = camera.early_crossing
+        while_up = [
+            step / video.FPS
+            for step in range(int(video.DURATION * video.FPS) + 1)
+            if camera.early_weight(step / video.FPS) > 0
+        ]
+        assert camera.drawn_x(while_up[0]) > lost_at
+        for t in (while_up[0], while_up[-1]):
+            view = camera.wide_view(t)
+            assert view.x0 <= lost_at <= view.x1
 
     def test_view_is_the_wide_shot_before_the_zoom(self, camera):
         assert camera.view(5.0) == camera.wide_view(5.0)
