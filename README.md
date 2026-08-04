@@ -21,11 +21,13 @@ animation comparing a polynomial with an exponential:
 - the two meet again at **x ≈ 95.7**, and from there the exponential leaves the
   polynomial behind — at x = 128 it is roughly twelve times higher.
 
-The camera tracks the drawn tips of both curves, keeping them near the right
-edge and letting the earlier part scroll out of frame as the axes rescale. It
-pauses for a close-up on the second crossing, then zooms back out for the final
-reveal. Both crossings are ringed as they pass. Beyond the two equations the
-plot carries no wording, so the curves do the explaining.
+The camera tracks the drawn tips of both curves, parking them at a fixed spot
+in the frame — about two thirds across and four fifths up — so there is always
+open coordinate space ahead of and above them, and the earlier part scrolls out
+to the left as the axes rescale. It pauses for a close-up on the second
+crossing, then zooms back out for the final reveal. Both crossings are ringed
+as they pass. Beyond the two equations the plot carries no wording, so the
+curves do the explaining.
 
 ```bash
 pip install -e ".[video]"
@@ -55,9 +57,10 @@ ffmpeg -i exponential_growth.mp4 -i soundtrack.m4a \
 
 The constants at the top of the module control the whole thing: `BASE` and
 `POWER` pick the two curves, `X_KEYFRAMES` describes how far the curves have
-been drawn at each moment, `TRAIL_FRACTION` and `MIN_WINDOW` decide how much of
-the travelled axis stays in shot behind the tips, and the `ZOOM_*` values set
-when the close-up starts, how long it holds, and how tight it is.
+been drawn at each moment, `TIP_X` and `TIP_Y` place the tips in the frame,
+`TRAIL_FRACTION` and `MIN_TRAIL` decide how much of the travelled axis stays in
+shot behind them, and the `ZOOM_*` values set when the close-up starts, how
+long it holds, and how tight it is.
 `find_crossing()` and `find_early_crossing()` locate the two meeting points
 numerically, so changing `BASE` or `POWER` moves the close-up and both captions
 along with them.

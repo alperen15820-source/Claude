@@ -138,16 +138,28 @@ class TestCamera:
     def test_wide_view_frames_both_tips_with_padding(self, camera):
         for t in (0.0, 2.0, 6.0, 12.0, 24.0, video.DURATION):
             view = camera.wide_view(t)
+            drawn = camera.drawn_x(t)
             assert view.x0 >= 0
-            assert view.x0 < view.x1
+            assert view.x0 <= drawn < view.x1
             for curve in (video.quadratic, video.exponential):
-                assert view.y0 < curve(view.x1) < view.y1
+                assert view.y0 < curve(drawn) < view.y1
 
-    def test_wide_view_keeps_the_tips_near_the_right_edge(self, camera):
-        view = camera.wide_view(24.0)
-        drawn = camera.drawn_x(24.0)
-        assert view.x1 > drawn  # the tips are never clipped
-        assert (view.x1 - drawn) / (view.x1 - view.x0) < 0.1
+    def test_wide_view_parks_the_tips_at_a_fixed_spot(self, camera):
+        for t in (0.0, 6.0, 12.0, 24.0, video.DURATION):
+            view = camera.wide_view(t)
+            drawn = camera.drawn_x(t)
+            across = (drawn - view.x0) / (view.x1 - view.x0)
+            assert across == pytest.approx(video.TIP_X)
+
+            leader = max(video.quadratic(drawn), video.exponential(drawn))
+            up = (leader - view.y0) / (view.y1 - view.y0)
+            assert up == pytest.approx(video.TIP_Y)
+
+    def test_wide_view_leaves_open_space_beyond_the_tips(self, camera):
+        for t in (0.0, 12.0, video.DURATION):
+            view = camera.wide_view(t)
+            drawn = camera.drawn_x(t)
+            assert (view.x1 - drawn) / (view.x1 - view.x0) > 0.25
 
     def test_wide_view_lets_the_origin_scroll_away(self, camera):
         assert camera.wide_view(1.0).x0 == 0.0

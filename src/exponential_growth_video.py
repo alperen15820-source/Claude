@@ -58,12 +58,14 @@ ZOOM_HALF_HEIGHT = 0.18  # fraction of the crossing's y value
 EARLY_MARK_IN = 1.25  # multiple of the crossing's x the curves must reach
 EARLY_MARK_EDGE_OUT, EARLY_MARK_EDGE_IN = 0.04, 0.16
 
-# The camera keeps the drawn tips near the right edge and lets the earlier part
-# of the curves scroll out of frame.
-TIP_MARGIN = 0.02  # spare x room ahead of the tips, as a fraction of x1
-TRAIL_FRACTION = 0.70  # how much of the travelled x axis stays visible
-MIN_WINDOW = 2.0  # narrowest x window once the origin has scrolled away
-PADDING = 0.12  # empty space above and below the visible curves
+# The camera parks the drawn tips at a fixed spot in the frame and lets the
+# earlier part of the curves scroll out to the left. Everything ahead of the
+# tips is empty coordinate space, which is what makes the tips read as tips.
+TIP_X = 0.66  # where the tips sit across the frame
+TIP_Y = 0.80  # where the leading tip sits up the frame
+TRAIL_FRACTION = 0.70  # how much of the travelled x axis stays behind the tips
+MIN_TRAIL = 2.0  # shortest trail, so the origin stays in shot early on
+LOW_PAD = 0.10  # empty space below the lowest visible point
 
 # --- Colours ---------------------------------------------------------------
 
@@ -249,19 +251,20 @@ class Camera:
     def wide_view(self, t: float) -> View:
         """The framing that tracks the drawn tips of both curves.
 
-        The window hugs the tips and trails only part of the way back, so the
-        origin scrolls out of frame instead of squashing the action into a
-        corner. Early on the trail is longer than the curves themselves, which
-        keeps the origin — and the exponential's head start — in shot.
+        The window trails part of the way back behind the tips, so the origin
+        scrolls out of frame instead of squashing the action into a corner, and
+        keeps open coordinate space ahead of and above them. Both ranges are
+        keyed to how far the curves have actually been drawn, never to the edge
+        of the frame, so the tips stay put as everything grows around them.
         """
         drawn = self.x_max(t)
-        x1 = drawn * (1 + TIP_MARGIN) + 0.05
-        x0 = max(0.0, x1 - max(MIN_WINDOW, TRAIL_FRACTION * x1))
+        x0 = max(0.0, drawn - max(MIN_TRAIL, TRAIL_FRACTION * drawn))
+        x1 = x0 + (drawn - x0) / TIP_X
 
-        top = max(quadratic(x1), exponential(x1))
+        top = max(quadratic(drawn), exponential(drawn))
         bottom = min(quadratic(x0), exponential(x0))
-        pad = PADDING * (top - bottom)
-        return View(x0, x1, bottom - pad, top + pad)
+        y0 = bottom - LOW_PAD * (top - bottom)
+        return View(x0, x1, y0, y0 + (top - y0) / TIP_Y)
 
     def zoom_view(self) -> View:
         """The fixed close-up on the crossing point."""
@@ -369,7 +372,17 @@ def render(output: str, *, title: str | None = None, fps: int = FPS, dpi: int = 
         """A wide, faint line under a bright thin one, for a soft glow."""
         glow = ax.plot([], [], color=color, linewidth=13, alpha=0.16, solid_capstyle="round")[0]
         core = ax.plot([], [], color=color, linewidth=4.5, solid_capstyle="round")[0]
-        head = ax.plot([], [], color=color, marker="o", markersize=13, linestyle="none")[0]
+        # A ring of background colour separates the tip from the line it ends.
+        head = ax.plot(
+            [],
+            [],
+            color=color,
+            marker="o",
+            markersize=20,
+            markeredgecolor=BACKGROUND,
+            markeredgewidth=4,
+            linestyle="none",
+        )[0]
         return glow, core, head
 
     quad_glow, quad_core, quad_head = curve_pair(QUAD_COLOR)
