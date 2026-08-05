@@ -22,6 +22,7 @@ the clips work with the sound off and in any language.
 pip install -e ".[video]"
 python -m src.exponential_growth_video --output exponential_growth.mp4
 python -m src.pi_series_video --output pi_series.mp4
+python -m src.pi_sunflower_video --output pi_sunflower.mp4
 python -m src.simpsons_paradox_video --output simpsons_paradox.mp4
 ```
 
@@ -81,6 +82,28 @@ Because the framing comes from the maths, the tests can check it: no drawn term
 is ever clipped by the frame at any point in the clip, the zigzag keeps filling
 between 40% and 100% of the half-window, and the error bound is verified against
 every one of the 120 partial sums rather than assumed.
+
+### Pi is not a fraction
+
+`src/pi_sunflower_video.py` takes the same fact from the other side. Two
+sunflowers grow at once, each seed placed a fixed turn further round than the
+last: 22/7 of a turn in one, pi turns in the other. They start out identical —
+seven clean arms, because pi genuinely is close to 22/7 — and then part company.
+The fraction comes back to its starting angle every seven seeds, so its arms
+stay seven rigid spokes however long it runs. Pi's angle never comes back, so
+its arms curve, break apart and reorganise into finer ones, which break apart in
+turn.
+
+The seeds sit at radius sqrt(n), which is what keeps them evenly spread rather
+than piling up at the rim, and they shrink as the flower crowds so the pattern
+stays legible from sixty seeds to two and a half thousand.
+
+The claim is testable directly: `distinct_angles()` counts the separate angles a
+turn visits, and the tests check that 22/7 visits exactly seven of them however
+many seeds are planted, that every other fraction runs out after its denominator
+in the same way, and that pi visits a brand new one every single time. Angles
+within a hair of each other count as one, since 22/7 cannot be held exactly in
+binary and its repeats drift a little.
 
 ### Simpson's paradox
 

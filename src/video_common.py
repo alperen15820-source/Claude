@@ -144,11 +144,19 @@ def locate_ffmpeg(matplotlib) -> None:
     matplotlib.rcParams["animation.ffmpeg_path"] = imageio_ffmpeg.get_ffmpeg_exe()
 
 
+def new_figure(plt, *, dpi=100, title=None):
+    """An empty dark portrait figure, with a headline if one was asked for."""
+    fig = plt.figure(figsize=(WIDTH / dpi, HEIGHT / dpi), dpi=dpi, facecolor=BACKGROUND)
+    if title:
+        fig.text(0.5, 0.89, title, color=FOREGROUND, fontsize=34, ha="center", va="center")
+    return fig
+
+
 def new_canvas(plt, box, *, dpi=100, title=None):
     """A dark portrait figure with one recessive-looking axes on it."""
     from matplotlib.ticker import FuncFormatter, MaxNLocator
 
-    fig = plt.figure(figsize=(WIDTH / dpi, HEIGHT / dpi), dpi=dpi, facecolor=BACKGROUND)
+    fig = new_figure(plt, dpi=dpi, title=title)
     ax = fig.add_axes(box)
     ax.set_facecolor(BACKGROUND)
 
@@ -163,9 +171,6 @@ def new_canvas(plt, box, *, dpi=100, title=None):
     ax.yaxis.set_major_locator(MaxNLocator(6))
     ax.xaxis.set_major_formatter(FuncFormatter(compact))
     ax.yaxis.set_major_formatter(FuncFormatter(compact))
-
-    if title:
-        fig.text(0.5, 0.89, title, color=FOREGROUND, fontsize=34, ha="center", va="center")
     return fig, ax
 
 
