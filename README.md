@@ -12,7 +12,7 @@ pytest
 
 ## The videos
 
-Both clips are 1080x1920, 30 seconds, 30 fps, silent, and rendered by the same
+The clips are all 1080x1920, 30 seconds, 30 fps, silent, and rendered by the same
 machinery in `src/video_common.py` — the dark palette, the easing helpers and
 the matplotlib plumbing are shared; each module only describes what it animates.
 Neither plot carries explanatory wording: the animation makes the argument, so
@@ -21,6 +21,7 @@ the clips work with the sound off and in any language.
 ```bash
 pip install -e ".[video]"
 python -m src.exponential_growth_video --output exponential_growth.mp4
+python -m src.pi_series_video --output pi_series.mp4
 python -m src.simpsons_paradox_video --output simpsons_paradox.mp4
 ```
 
@@ -61,6 +62,25 @@ long it holds, and how tight it is.
 `find_crossing()` and `find_early_crossing()` locate the two meeting points
 numerically, so changing `BASE` or `POWER` moves the close-up and both captions
 along with them.
+
+### Two series chasing pi
+
+`src/pi_series_video.py` puts the famous series for pi — 4(1 − 1/3 + 1/5 − …) —
+next to an obscure one from the same period, and lets them run for 120 terms.
+The famous one zigzags across pi and never lands on it; the other is a flat line
+on pi within a handful of terms and stays there.
+
+The camera scrolls along behind the drawn tips and tightens on pi as it goes, by
+about seventy times over the clip. The vertical zoom is not scripted: it is
+derived from the series' own error bound, so the tallest zigzag on screen always
+fills the same share of the frame. That is the point — the picture barely
+changes while the axis goes from `4.0` to `3.144`. Every zoom level looks
+equally wrong.
+
+Because the framing comes from the maths, the tests can check it: no drawn term
+is ever clipped by the frame at any point in the clip, the zigzag keeps filling
+between 40% and 100% of the half-window, and the error bound is verified against
+every one of the 120 partial sums rather than assumed.
 
 ### Simpson's paradox
 
